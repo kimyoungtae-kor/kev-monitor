@@ -47,6 +47,37 @@ python server.py --host 127.0.0.1 --port 4185 --db data/kev.sqlite3 --interval 1
 
 전체 옵션은 `python server.py --help`로 확인할 수 있습니다.
 
+## Docker Compose 실행
+
+기존 Nginx 프록시가 사용하는 Docker 네트워크 `pet-curation_pet_internal`에 연결합니다. 프로젝트 폴더에서 실행합니다.
+
+```bash
+docker compose -f deploy/compose.yaml config --quiet
+docker compose -f deploy/compose.yaml up -d --build
+docker compose -f deploy/compose.yaml ps
+```
+
+컨테이너 이름은 `kev-monitor-web`, 내부 포트는 `4184`입니다. 기존 프록시에서 상태를 확인할 수 있습니다.
+
+```bash
+docker exec pet-curation-proxy-1 \
+  wget -q -O - http://kev-monitor-web:4184/healthz
+```
+
+정상이면 `ok`가 출력됩니다. 웹 접속은 기존 Nginx의 도메인 설정에서 `http://kev-monitor-web:4184`로 연결합니다. 외부에 앱 포트를 직접 열지 않습니다. 공유 네트워크 이름이 다르면 `PROXY_NETWORK` 환경변수로 지정할 수 있습니다. CISA 조회에는 별도의 발신용 bridge 네트워크를 함께 사용합니다.
+
+SQLite는 `kev-monitor-data` 볼륨의 `/data/kev.sqlite3`에 저장합니다. 컨테이너를 다시 만들거나 이미지를 재빌드해도 볼륨은 유지됩니다. `docker compose down -v`처럼 볼륨까지 삭제하면 DB도 사라집니다. 기존 로컬 `data/`의 기록은 자동으로 옮겨지지 않으므로 이어 쓸 기록이 있으면 별도로 이전해야 합니다.
+
+코드를 갱신한 뒤에는 다시 빌드해 적용합니다.
+
+```bash
+git pull --ff-only
+docker compose -f deploy/compose.yaml up -d --build
+docker compose -f deploy/compose.yaml logs --tail=50
+```
+
+Docker 이미지는 실행 코드·화면·공식 합성 자료만 포함하며 로컬 DB·환경값·개발 기록은 빌드에서 제외합니다.
+
 ## 저장과 보고서
 
 일별 기록과 수집 원문·정규화 스냅샷은 SQLite에 보관되며 서버를 재시작해도 유지됩니다. 같은 KST 날짜의 일별 행은 갱신하고, 각 성공 수집본은 별도 보존합니다. `수집 기록`에서 이전 버전과 정확한 원천 시각·값·단위를 확인할 수 있습니다.
